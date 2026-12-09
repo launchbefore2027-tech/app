@@ -1,0 +1,99 @@
+diff --git a/src/components/layout.tsx b/src/components/layout.tsx
+index 56503d0..4c31ac4 100644
+--- a/src/components/layout.tsx
++++ b/src/components/layout.tsx
+@@ -102,12 +102,12 @@ const ResponsiveLayout = ({ children, contentHeight, disableScroll = false, hide
+ 
+     prevWalletRef.current = current;
+ 
+-    // Reset animation flags after animation completes
+-    const timer = setTimeout(() => {
+-      setWalletChanged({ amount: false, gold: false, silver: false });
+-    }, 1000);
++    // // Reset animation flags after animation completes
++    // const timer = setTimeout(() => {
++    //   setWalletChanged({ amount: false, gold: false, silver: false });
++    // }, 1000);
+ 
+-    return () => clearTimeout(timer);
++    // return () => clearTimeout(timer);
+   }, [walletBalance, isInitialLoad]);
+ 
+   // Fetch user details including wallet balances, bootstrapping from localStorage on public pages
+@@ -136,12 +136,12 @@ const ResponsiveLayout = ({ children, contentHeight, disableScroll = false, hide
+ 
+     fetchUserDetails();
+ 
+-    // Poll for wallet updates every 10 seconds
+-    const pollInterval = setInterval(() => {
+-      fetchUserDetails();
+-    }, 10000);
++    // // Poll for wallet updates every 10 seconds
++    // const pollInterval = setInterval(() => {
++    //   fetchUserDetails();
++    // }, 10000);
+ 
+-    return () => clearInterval(pollInterval);
++    // return () => clearInterval(pollInterval);
+   }, [userId, storedAuthId, setUserInfo]);
+ 
+   const handleLogout = () => {
+@@ -185,10 +185,10 @@ const ResponsiveLayout = ({ children, contentHeight, disableScroll = false, hide
+         if (response.success && response.data) {
+           const newGoldPrice = response.data.gold_price || 0;
+           const newSilverPrice = response.data.silver_price || 0;
+-          
++
+           // Only update if prices have actually changed
+-          if (newGoldPrice !== prevPricesRef.current.gold_price || 
+-              newSilverPrice !== prevPricesRef.current.silver_price) {
++          if (newGoldPrice !== prevPricesRef.current.gold_price ||
++            newSilverPrice !== prevPricesRef.current.silver_price) {
+             setAppMetadata(response.data);
+             prevPricesRef.current = { gold_price: newGoldPrice, silver_price: newSilverPrice };
+           }
+@@ -200,12 +200,12 @@ const ResponsiveLayout = ({ children, contentHeight, disableScroll = false, hide
+ 
+     fetchAppMetadata();
+ 
+-    // Poll for price updates every 30 seconds
+-    const pollInterval = setInterval(() => {
+-      fetchAppMetadata();
+-    }, 30000);
++    // // Poll for price updates every 30 seconds
++    // const pollInterval = setInterval(() => {
++    //   fetchAppMetadata();
++    // }, 30000);
+ 
+-    return () => clearInterval(pollInterval);
++    // return () => clearInterval(pollInterval);
+   }, []);
+ 
+   // Generate price data using app metadata
+@@ -349,7 +349,7 @@ const ResponsiveLayout = ({ children, contentHeight, disableScroll = false, hide
+                       "U"}
+                   </div>
+                 </DropdownMenuTrigger>
+-                <DropdownMenuContent align="end">
++                <DropdownMenuContent align="end" className="max-h-[calc(100vh-100px)] overflow-y-auto">
+                   <DropdownMenuLabel>{uniqueUserId}</DropdownMenuLabel>
+                   <DropdownMenuSeparator />
+                   <div>
+@@ -363,13 +363,13 @@ const ResponsiveLayout = ({ children, contentHeight, disableScroll = false, hide
+                     <DropdownMenuSeparator />
+                   </div>
+                   <DropdownMenuItem className='cursor-pointer' onClick={() => navigate('/feedback')}>
+-                    <MessageSquareText className="h-4 w-4 mr-2 text-gray-600 dark:text-gray-400" strokeWidth={1.5} />
+-                    Feedback
+-                  </DropdownMenuItem>
+-                  <DropdownMenuItem className='cursor-pointer' onClick={() => navigate('/contact')}>
+                     <Mail className="h-4 w-4 mr-2 text-gray-600 dark:text-gray-400" strokeWidth={1.5} />
+                     Contact Us
+                   </DropdownMenuItem>
++                  {/* <DropdownMenuItem className='cursor-pointer' onClick={() => navigate('/contact')}>
++                    <Mail className="h-4 w-4 mr-2 text-gray-600 dark:text-gray-400" strokeWidth={1.5} />
++                    Contact Us
++                  </DropdownMenuItem> */}
+                   <DropdownMenuItem className='cursor-pointer' onClick={() => navigate('/terms')}>Terms and Conditions</DropdownMenuItem>
+                   <DropdownMenuItem className='cursor-pointer' onClick={() => navigate('/privacy')}>Privacy Policy</DropdownMenuItem>
+                   <DropdownMenuSeparator />
