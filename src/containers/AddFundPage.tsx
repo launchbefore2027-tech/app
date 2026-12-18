@@ -34,8 +34,8 @@ const AddFunds: React.FC = () => {
 
     const refreshWallet = async () => {
         try {
-            if (!userInfo?.user_id) return;
-            await loadUserDetails(userInfo.user_id, { force: true });
+            if (!userInfo?._id) return;
+            await loadUserDetails(userInfo._id, { force: true });
         } catch (err) {
             console.error('Error refreshing wallet:', err);
         }
