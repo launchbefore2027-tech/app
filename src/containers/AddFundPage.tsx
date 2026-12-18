@@ -1,21 +1,28 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import AmountSelector from '../components/AmountSelector';
 import QRCodeDisplay from '../components/QRCodeComponent';
 import TransactionForm from '../components/TransactionForm';
 import { useToast } from '@/hooks/use-toast';
 import ResponsiveLayout from '@/components/layout';
 import { useStoreState } from 'easy-peasy';
-import { Clock } from 'lucide-react';
+import { Clock, CreditCard, Loader2 } from 'lucide-react';
 import { formatPrice } from '@/utils/GeneralUtils';
 import { getPrimaryQRCode, type QRCodeModel } from '@/services/qrCodeService';
 import { getImageUrl } from '@/utils/getImageUrl';
+import { createDeposit, getDepositStatus } from '@/services/paymentService';
+import { loadUserDetails } from '@/lib/userDetails';
 
 const AddFunds: React.FC = () => {
     const [selectedAmount, setSelectedAmount] = useState<number | null>(500);
     const [primaryQRCode, setPrimaryQRCode] = useState<QRCodeModel | null>(null);
     const [qrLoading, setQrLoading] = useState(true);
+    const [creatingOrder, setCreatingOrder] = useState(false);
+    const [pendingOrder, setPendingOrder] = useState<{ merchantOrderNo: string; cashierUrl: string } | null>(null);
+    const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const { toast } = useToast();
+    const userInfo = useStoreState((state) => (state as any).userInfo);
     // const appMetadata = useStoreState((state: any) => state.appMetaDataInfo);
     const predefinedAmounts = [100, 200, 500, 1000, 2000, 5000];
     const upiId = primaryQRCode?.upi_id || "uplid@newid.icici";
@@ -63,6 +70,94 @@ const AddFunds: React.FC = () => {
         });
     };
 
+    const stopPolling = () => {
+        if (pollRef.current) {
+            clearInterval(pollRef.current);
+            pollRef.current = null;
+        }
+    };
+
+    useEffect(() => stopPolling, []);
+
+    const refreshWallet = async () => {
+        try {
+            if (!userInfo?.user_id) return;
+            await loadUserDetails(userInfo.user_id, { force: true });
+        } catch (err) {
+            console.error('Error refreshing wallet:', err);
+        }
+    };
+
+    const handlePaymentSuccess = async () => {
+        setPendingOrder(null);
+        await refreshWallet();
+        toast({
+            title: 'Payment Successful',
+            description: 'Your wallet has been credited!',
+        });
+    };
+
+    const handlePaymentFailure = (status: string) => {
+        setPendingOrder(null);
+        toast({
+            title: 'Payment Failed',
+            description: `Payment ${status === 'EXPIRED' ? 'expired' : 'failed'}. Please try again.`,
+            variant: 'destructive',
+        });
+    };
+
+    const startPolling = (merchantOrderNo: string) => {
+        stopPolling();
+        const startedAt = Date.now();
+        pollRef.current = setInterval(async () => {
+            if (Date.now() - startedAt > 5 * 60 * 1000) {
+                stopPolling();
+                setPendingOrder(null);
+                return;
+            }
+            try {
+                const res = await getDepositStatus(merchantOrderNo);
+                const status = res?.data?.status;
+                if (status === 'SUCCESS') {
+                    stopPolling();
+                    handlePaymentSuccess();
+                } else if (status === 'FAILED' || status === 'EXPIRED') {
+                    stopPolling();
+                    handlePaymentFailure(status);
+                }
+            } catch {
+                // Keep polling — transient network errors shouldn't abort tracking
+            }
+        }, 4000);
+    };
+
+    const handlePayOnline = async () => {
+        if (!selectedAmount || creatingOrder) return;
+        setCreatingOrder(true);
+        try {
+            const res = await createDeposit(selectedAmount);
+            const data = res?.data;
+            if (!data?.cashierUrl || !data?.merchantOrderNo) {
+                throw new Error(res?.message || 'Payment gateway returned an invalid response');
+            }
+            setPendingOrder({ merchantOrderNo: data.merchantOrderNo, cashierUrl: data.cashierUrl });
+            window.open(data.cashierUrl, '_blank');
+            startPolling(data.merchantOrderNo);
+            toast({
+                title: 'Payment Window Opened',
+                description: 'Complete the payment — your wallet credits automatically.',
+            });
+        } catch (error: any) {
+            toast({
+                title: 'Failed',
+                description: error?.response?.data?.message || error?.message || 'Could not start payment. Try again.',
+                variant: 'destructive',
+            });
+        } finally {
+            setCreatingOrder(false);
+        }
+    };
+
     const handleTransactionSubmit = (transactionId: string) => {
         console.log('Transaction submitted:', {
             amount: selectedAmount,
@@ -94,6 +189,52 @@ const AddFunds: React.FC = () => {
                                 />
                                 {selectedAmount && (
                                     <>
+                                        {/* Payment gateway — primary, instant credit */}
+                                        {pendingOrder ? (
+                                            <div className="border border-primary/30 rounded-lg p-4 space-y-3 text-center">
+                                                <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" />
+                                                <p className="text-sm font-medium">Waiting for payment confirmation…</p>
+                                                <p className="text-xs text-muted-foreground">
+                                                    Complete the payment in the opened window. Your wallet credits automatically — you can close this page.
+                                                </p>
+                                                <div className="flex gap-2 justify-center">
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        onClick={() => window.open(pendingOrder.cashierUrl, '_blank')}
+                                                    >
+                                                        Reopen Payment Window
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        onClick={() => { stopPolling(); setPendingOrder(null); }}
+                                                    >
+                                                        Cancel
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <Button
+                                                className="w-full bg-primary hover:bg-primary/90 text-primary-foreground"
+                                                onClick={handlePayOnline}
+                                                disabled={creatingOrder}
+                                            >
+                                                {creatingOrder ? (
+                                                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                                                ) : (
+                                                    <CreditCard className="h-4 w-4 mr-2" />
+                                                )}
+                                                Pay {formatPrice(selectedAmount)} Online — UPI / Cards
+                                            </Button>
+                                        )}
+
+                                        <div className="flex items-center gap-3">
+                                            <div className="h-px bg-border flex-1" />
+                                            <span className="text-xs text-muted-foreground">or pay manually</span>
+                                            <div className="h-px bg-border flex-1" />
+                                        </div>
+
                                         {qrLoading ? (
                                             <div className="flex justify-center py-8">
                                                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
